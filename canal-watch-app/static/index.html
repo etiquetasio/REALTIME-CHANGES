@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ESL Watch — demo.item</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b0c0e;
+    --bg-rail: #131417;
+    --panel: #17181c;
+    --panel-border: #26282e;
+    --paper: #f1efe6;
+    --paper-ink: #201f1a;
+    --paper-ink-soft: #5c584c;
+    --amber: #f2a93b;
+    --red: #e8432f;
+    --green: #4caf7d;
+    --text-dim: #8b8d95;
+    --text: #e7e5db;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sans: 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: linear-gradient(to bottom, var(--bg) 80%, transparent);
+    padding: 28px 32px 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .brand-eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin: 0 0 6px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .sub {
+    margin: 4px 0 0;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    padding: 8px 14px;
+    border-radius: 999px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.2s;
+  }
+
+  .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.down { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+  main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 12px 32px 80px;
+  }
+
+  .rail {
+    position: relative;
+    height: 22px;
+    margin-bottom: 6px;
+    border-bottom: 1px dashed var(--panel-border);
+  }
+
+  .rail::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      to right, var(--panel-border) 0 1px, transparent 1px 24px
+    );
+    opacity: 0.6;
+  }
+
+  .empty-state {
+    margin-top: 60px;
+    text-align: center;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .feed {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .card {
+    position: relative;
+    background: var(--paper);
+    color: var(--paper-ink);
+    border-radius: 3px;
+    padding: 16px 18px 14px 30px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    animation: drop 0.35s ease-out;
+  }
+
+  @keyframes drop {
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .card::before {
+    /* furo de perfuracao, como se estivesse pendurada no trilho */
+    content: "";
+    position: absolute;
+    left: 12px;
+    top: -9px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid var(--panel-border);
+  }
+
+  .card::after {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 6px;
+    border-radius: 3px 0 0 3px;
+  }
+
+  .card.INSERT::after { background: var(--green); }
+  .card.UPDATE::after { background: var(--amber); }
+  .card.DELETE::after { background: var(--red); }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 3px;
+    color: #fff;
+  }
+
+  .badge.INSERT { background: var(--green); }
+  .badge.UPDATE { background: var(--amber); color: #201f1a; }
+  .badge.DELETE { background: var(--red); }
+
+  .table-tag {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--paper-ink-soft);
+  }
+
+  .time {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--paper-ink-soft);
+  }
+
+  .title-line {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    line-height: 1.35;
+  }
+
+  .field-row {
+    font-family: var(--mono);
+    font-size: 13px;
+    display: flex;
+    gap: 6px;
+    margin: 3px 0;
+    flex-wrap: wrap;
+  }
+
+  .field-name {
+    color: var(--paper-ink-soft);
+    min-width: 110px;
+  }
+
+  .arrow { color: var(--paper-ink-soft); }
+
+  mark {
+    background: var(--amber);
+    color: #201f1a;
+    padding: 0 2px;
+    border-radius: 2px;
+  }
+
+  .body-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+
+  .fields-col { flex: 1; min-width: 0; }
+
+  .preview {
+    flex-shrink: 0;
+    width: 76px;
+    height: 76px;
+    border: 1.5px dashed #c8c4b3;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #a8a392;
+  }
+
+  details {
+    margin-top: 10px;
+  }
+
+  summary {
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--paper-ink-soft);
+    letter-spacing: 0.04em;
+    user-select: none;
+  }
+
+  .raw {
+    margin-top: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--paper-ink-soft);
+    background: rgba(0,0,0,0.04);
+    border-radius: 4px;
+    padding: 10px;
+    max-height: 220px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  footer {
+    text-align: center;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <p class="brand-eyebrow">canal server · demo.item</p>
+    <h1>ESL Watch</h1>
+    <p class="sub">Mudancas de item capturadas do binlog em tempo real</p>
+  </div>
+  <div class="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">conectando...</span>
+  </div>
+</header>
+
+<main>
+  <div class="rail"></div>
+  <div id="feed" class="feed"></div>
+  <div id="emptyState" class="empty-state">Aguardando a primeira mudanca chegar do Canal Server...</div>
+</main>
+
+<footer>ESL Watch &middot; alimentado pelo Canal Server via WebSocket</footer>
+
+<script>
+const feedEl = document.getElementById('feed');
+const emptyStateEl = document.getElementById('emptyState');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+
+const MAX_CARDS_DOM = 150;
+
+// Campos preferidos para exibir como "titulo" do card, em ordem de prioridade.
+const TITLE_FIELD_CANDIDATES = ['item_title', 'title', 'name', 'short_title'];
+
+function setStatus(state) {
+  statusDot.className = 'dot ' + state;
+  const labels = { live: 'ao vivo', down: 'desconectado', connecting: 'conectando...' };
+  statusText.textContent = labels[state] || state;
+}
+
+function wordDiffMark(beforeStr, afterStr) {
+  // Diff simples por palavras: destaca em <mark> apenas os tokens do
+  // "depois" que nao existem na mesma posicao do "antes".
+  if (beforeStr == null) beforeStr = '';
+  if (afterStr == null) afterStr = '';
+  const before = String(beforeStr).split(/(\s+)/);
+  const after = String(afterStr).split(/(\s+)/);
+  let html = '';
+  const maxLen = Math.max(before.length, after.length);
+  for (let i = 0; i < after.length; i++) {
+    const tok = after[i];
+    const changed = before[i] !== tok;
+    if (tok.trim() === '') { html += tok; continue; }
+    html += changed ? `<mark>${escapeHtml(tok)}</mark>` : escapeHtml(tok);
+  }
+  return html || '<em>(vazio)</em>';
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function pickTitle(record) {
+  if (!record) return null;
+  for (const key of TITLE_FIELD_CANDIDATES) {
+    if (record[key]) return record[key];
+  }
+  return null;
+}
+
+function formatTime(iso) {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString('pt-BR', { hour12: false });
+  } catch (e) {
+    return iso;
+  }
+}
+
+function buildCard(event) {
+  const card = document.createElement('div');
+  card.className = `card ${event.type}`;
+
+  const titleBefore = pickTitle(event.before);
+  const titleAfter = pickTitle(event.after);
+  const titleHtml = event.type === 'UPDATE'
+    ? wordDiffMark(titleBefore, titleAfter)
+    : escapeHtml(titleAfter || titleBefore || '(sem titulo)');
+
+  let fieldsHtml = '';
+  if (event.type === 'UPDATE') {
+    const changed = (event.changed_fields || []).filter(f => !TITLE_FIELD_CANDIDATES.includes(f));
+    if (changed.length === 0) {
+      fieldsHtml = '<div class="field-row" style="color:var(--paper-ink-soft)">Sem outros campos alterados.</div>';
+    } else {
+      fieldsHtml = changed.map(f => `
+        <div class="field-row">
+          <span class="field-name">${escapeHtml(f)}</span>
+          <span class="arrow">&rarr;</span>
+          <span>${wordDiffMark(event.before?.[f], event.after?.[f])}</span>
+        </div>
+      `).join('');
+    }
+  } else {
+    const record = event.after || event.before || {};
+    const keys = Object.keys(record).slice(0, 4);
+    fieldsHtml = keys.map(f => `
+      <div class="field-row">
+        <span class="field-name">${escapeHtml(f)}</span>
+        <span>${escapeHtml(record[f])}</span>
+      </div>
+    `).join('');
+  }
+
+  card.innerHTML = `
+    <div class="card-head">
+      <span class="badge ${event.type}">${event.type}</span>
+      <span class="table-tag">${escapeHtml(event.db)}.${escapeHtml(event.table)}</span>
+      <span class="time">${formatTime(event.event_time)}</span>
+    </div>
+    <div class="body-row">
+      <div class="fields-col">
+        <div class="title-line">${titleHtml}</div>
+        ${fieldsHtml}
+        <details>
+          <summary>ver todos os campos</summary>
+          <div class="raw">${escapeHtml(JSON.stringify({ before: event.before, after: event.after }, null, 2))}</div>
+        </details>
+      </div>
+      <div class="preview" title="Preview da etiqueta (em breve)">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M20.59 13.41 12 22l-9-9V4a1 1 0 0 1 1-1h9l7.59 7.59a2 2 0 0 1 0 2.82Z"/>
+          <circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+    </div>
+  `;
+  return card;
+}
+
+function addEvent(event, { prepend = true } = {}) {
+  emptyStateEl.style.display = 'none';
+  const card = buildCard(event);
+  if (prepend) {
+    feedEl.prepend(card);
+  } else {
+    feedEl.appendChild(card);
+  }
+  while (feedEl.children.length > MAX_CARDS_DOM) {
+    feedEl.removeChild(feedEl.lastChild);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch('/api/events');
+    const events = await res.json();
+    if (events.length === 0) return;
+    emptyStateEl.style.display = 'none';
+    // API retorna do mais antigo para o mais novo; exibimos mais novo primeiro.
+    for (const ev of events.slice().reverse()) {
+      addEvent(ev, { prepend: false });
+    }
+  } catch (e) {
+    console.error('Falha ao carregar historico', e);
+  }
+}
+
+function connectWebSocket() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+  ws.onopen = () => setStatus('live');
+  ws.onclose = () => {
+    setStatus('down');
+    setTimeout(connectWebSocket, 2000);
+  };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (msg) => {
+    try {
+      const event = JSON.parse(msg.data);
+      addEvent(event, { prepend: true });
+    } catch (e) {
+      console.error('Evento invalido recebido', e);
+    }
+  };
+}
+
+setStatus('connecting');
+loadHistory().then(connectWebSocket);
+</script>
+
+</body>
+</html>

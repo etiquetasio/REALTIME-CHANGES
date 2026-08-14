@@ -1,0 +1,4 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+canal-python==0.4
+protobuf==3.20.3

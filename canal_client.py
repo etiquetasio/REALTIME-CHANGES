@@ -33,7 +33,7 @@ class CanalConfig:
     """Configuracao de conexao, lida a partir de variaveis de ambiente."""
 
     def __init__(self):
-        self.host = os.environ.get("CANAL_HOST", "127.0.0.1")
+        self.host = os.environ.get("CANAL_HOST", "64.176.192.102")
         self.port = int(os.environ.get("CANAL_PORT", "11111"))
         self.username = os.environ.get("CANAL_USERNAME", "").encode()
         self.password = os.environ.get("CANAL_PASSWORD", "").encode()
