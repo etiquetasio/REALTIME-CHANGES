@@ -48,20 +48,38 @@ Veja `.env.example` para a lista completa. As mais importantes:
 
 ## Deploy na Railway
 
-1. Suba este repositorio para o GitHub.
-2. Na Railway, crie um novo projeto a partir do repositorio (**New
-   Project → Deploy from GitHub repo**).
-3. A Railway detecta o `requirements.txt` + `Procfile`/`railway.json`
-   automaticamente (builder Nixpacks) e roda
-   `uvicorn app:app --host 0.0.0.0 --port $PORT`.
-4. Em **Variables**, configure as mesmas variaveis do `.env.example`
-   (principalmente `CANAL_HOST`, `CANAL_PORT` e `CANAL_DESTINATION`)
-   apontando para o IP publico do seu canal-server.
-5. Garanta que a porta do canal-server (11111) esteja acessivel a
-   partir da internet (ou pelo menos a partir da rede da Railway) —
-   verifique firewall/security group do host onde o canal roda.
-6. Depois do deploy, a Railway gera uma URL publica
-   (`https://seu-app.up.railway.app`) servindo o painel.
+Este projeto usa um `Dockerfile` explicito (builder `DOCKERFILE`,
+configurado em `railway.json`) em vez de deixar a Railway adivinhar o
+stack — evita builds que "funcionam" mas esquecem de instalar as
+dependencias.
+
+1. **Garanta que os arquivos estao na RAIZ do repositorio no GitHub**
+   (`app.py`, `Dockerfile`, `requirements.txt` etc. direto na raiz, sem
+   uma pasta `canal-watch-app/` por dentro do repo). Esse e o erro mais
+   comum de "ModuleNotFoundError" no deploy: o repositorio acaba com
+   uma pasta aninhada e a Railway nao acha os arquivos onde espera.
+2. Na Railway, **New Project → Deploy from GitHub repo**, selecione o
+   repositorio.
+3. Confirme que a Railway detectou o builder **Dockerfile** (aparece em
+   Settings → Build). Se não detectar automaticamente, force em
+   Settings → Build → Builder = `Dockerfile`.
+4. Em **Variables**, configure:
+   - `CANAL_HOST=64.176.192.102`
+   - `CANAL_PORT=11111`
+   - `CANAL_DESTINATION=example`
+   - `CANAL_FILTER=demo\.item`
+   - (demais variaveis do `.env.example`, se precisar mudar o padrao)
+5. Em **Settings → Networking**, gere um dominio publico e confirme que
+   a porta exposta e a **3000** (e a porta que o `Dockerfile` expoe e
+   onde o Uvicorn escuta).
+6. Garanta que a porta **11111 do canal-server** (`64.176.192.102`)
+   esteja acessivel a partir da internet — verifique firewall/security
+   group do host onde o canal roda. Sem isso, o app builda e sobe, mas
+   fica preso em loop de reconexao (voce vera isso nos Deploy Logs como
+   `Erro na conexao com o Canal Server. Reconectando em 5s...`).
+7. Depois do deploy, a Railway gera uma URL publica
+   (`https://seu-app.up.railway.app`) servindo o painel na porta 3000
+   internamente.
 
 ## Notas sobre o protobuf
 
