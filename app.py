@@ -26,8 +26,10 @@ from canal_client import CanalConfig, CanalWatcher
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("app")
 
-HISTORY_MAX_SIZE = 200
+HISTORY_MAX_SIZE = 2000
 event_history: deque = deque(maxlen=HISTORY_MAX_SIZE)
+current_status: dict = {"state": "connecting", "host": None, "port": None,
+                         "last_error": None, "last_connected_at": None}
 
 
 class ConnectionManager:
@@ -70,9 +72,27 @@ def _make_event_callback(loop: asyncio.AbstractEventLoop):
 
     def on_event(event: dict):
         event_history.append(event)
-        asyncio.run_coroutine_threadsafe(manager.broadcast(event), loop)
+        asyncio.run_coroutine_threadsafe(
+            manager.broadcast({"kind": "event", **event}), loop
+        )
 
     return on_event
+
+
+def _make_status_callback(loop: asyncio.AbstractEventLoop):
+    """
+    Cria o callback chamado pela thread do CanalWatcher sempre que o
+    estado da conexao com o canal-server mudar (conectando / conectado /
+    desconectado).
+    """
+
+    def on_status(status: dict):
+        current_status.update(status)
+        asyncio.run_coroutine_threadsafe(
+            manager.broadcast({"kind": "status", **status}), loop
+        )
+
+    return on_status
 
 
 @asynccontextmanager
@@ -81,7 +101,12 @@ async def lifespan(app: FastAPI):
 
     loop = asyncio.get_event_loop()
     config = CanalConfig()
-    watcher = CanalWatcher(config, on_event=_make_event_callback(loop))
+    watcher = CanalWatcher(
+        config,
+        on_event=_make_event_callback(loop),
+        on_status=_make_status_callback(loop),
+    )
+    current_status.update(watcher.status.snapshot())
     watcher_thread = threading.Thread(target=watcher.run_forever, daemon=True)
     watcher_thread.start()
     logger.info("CanalWatcher iniciado em background (%s:%s, destination=%s)",
@@ -100,6 +125,12 @@ app = FastAPI(title="Canal Watch", lifespan=lifespan)
 async def get_events():
     """Retorna o historico recente, usado para popular a tela ao carregar."""
     return list(event_history)
+
+
+@app.get("/api/status")
+async def get_status():
+    """Retorna o estado atual da conexao com o canal-server."""
+    return current_status
 
 
 @app.get("/api/health")

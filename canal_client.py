@@ -45,6 +45,44 @@ class CanalConfig:
         self.reconnect_delay_sec = float(os.environ.get("CANAL_RECONNECT_DELAY", "5"))
 
 
+class CanalConnectionStatus:
+    """
+    Estado atual da conexao com o Canal Server, compartilhado entre a
+    thread do CanalWatcher e o resto da aplicacao. Thread-safe.
+    """
+
+    def __init__(self, host: str, port: int):
+        self._lock = threading.Lock()
+        self._state = {
+            "host": host,
+            "port": port,
+            "state": "connecting",   # connecting | connected | disconnected
+            "last_error": None,
+            "last_connected_at": None,
+            "updated_at": datetime.now().isoformat(),
+        }
+
+    def _set(self, **kwargs):
+        with self._lock:
+            self._state.update(kwargs)
+            self._state["updated_at"] = datetime.now().isoformat()
+            return dict(self._state)
+
+    def mark_connecting(self):
+        return self._set(state="connecting", last_error=None)
+
+    def mark_connected(self):
+        return self._set(state="connected", last_error=None,
+                          last_connected_at=datetime.now().isoformat())
+
+    def mark_disconnected(self, error: str):
+        return self._set(state="disconnected", last_error=error)
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return dict(self._state)
+
+
 def _format_columns(columns) -> dict:
     return {c.name: c.value for c in columns}
 
@@ -111,14 +149,22 @@ def _row_change_to_events(header, row_change) -> list:
 class CanalWatcher:
     """
     Conecta no Canal Server e chama `on_event(event_dict)` para cada
-    mudanca de linha detectada. Projetado para rodar em loop continuo
-    numa thread separada (veja `run_forever`), com reconexao automatica
-    caso a conexao caia.
+    mudanca de linha detectada, e `on_status(status_dict)` sempre que o
+    estado da conexao mudar. Projetado para rodar em loop continuo numa
+    thread separada (veja `run_forever`), com reconexao automatica caso
+    a conexao caia.
     """
 
-    def __init__(self, config: CanalConfig, on_event: Callable[[dict], None]):
+    def __init__(
+        self,
+        config: CanalConfig,
+        on_event: Callable[[dict], None],
+        on_status: Optional[Callable[[dict], None]] = None,
+    ):
         self.config = config
         self.on_event = on_event
+        self.on_status = on_status or (lambda status: None)
+        self.status = CanalConnectionStatus(config.host, config.port)
         self._stop_event = threading.Event()
 
     def stop(self):
@@ -130,6 +176,7 @@ class CanalWatcher:
         while not self._stop_event.is_set():
             client = Client()
             try:
+                self.on_status(self.status.mark_connecting())
                 logger.info("Conectando em %s:%s ...", cfg.host, cfg.port)
                 client.connect(host=cfg.host, port=cfg.port)
                 client.check_valid(username=cfg.username, password=cfg.password)
@@ -142,12 +189,15 @@ class CanalWatcher:
                     "Inscrito no destination=%s filtro=%s",
                     cfg.destination.decode(), cfg.filter.decode(),
                 )
+                self.on_status(self.status.mark_connected())
 
                 self._consume_loop(client)
 
-            except Exception:
+            except Exception as exc:
+                error_msg = f"{type(exc).__name__}: {exc}"
                 logger.exception("Erro na conexao com o Canal Server. Reconectando em %ss...",
                                   cfg.reconnect_delay_sec)
+                self.on_status(self.status.mark_disconnected(error_msg))
             finally:
                 try:
                     client.disconnect()

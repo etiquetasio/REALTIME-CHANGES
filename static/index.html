@@ -69,6 +69,12 @@
     font-size: 13px;
   }
 
+  .status-group {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .status {
     display: flex;
     align-items: center;
@@ -92,11 +98,85 @@
 
   .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
   .dot.down { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .dot.connecting { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse 1.2s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
 
   main {
     max-width: 900px;
     margin: 0 auto;
     padding: 12px 32px 80px;
+  }
+
+  .filters {
+    display: flex;
+    align-items: end;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 6px 0 16px;
+  }
+
+  .filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .filter-field label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .filter-field input[type="date"],
+  .filter-field select {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    min-width: 150px;
+  }
+
+  .filter-field select {
+    min-width: 190px;
+  }
+
+  .filter-field input[type="date"]:focus,
+  .filter-field select:focus {
+    outline: 1px solid var(--amber);
+  }
+
+  .clear-btn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    height: 34px;
+  }
+
+  .clear-btn:hover {
+    color: var(--text);
+    border-color: var(--text-dim);
+  }
+
+  .filter-count {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    align-self: center;
   }
 
   .rail {
@@ -300,13 +380,37 @@
     <h1>ESL Watch</h1>
     <p class="sub">Mudancas de item capturadas do binlog em tempo real</p>
   </div>
-  <div class="status">
-    <span class="dot" id="statusDot"></span>
-    <span id="statusText">conectando...</span>
+  <div class="status-group">
+    <div class="status">
+      <span class="dot" id="canalDot"></span>
+      <span id="canalText">canal server: verificando...</span>
+    </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">conectando...</span>
+    </div>
   </div>
 </header>
 
 <main>
+  <div class="filters">
+    <div class="filter-field">
+      <label for="filterStart">de</label>
+      <input type="date" id="filterStart" />
+    </div>
+    <div class="filter-field">
+      <label for="filterEnd">ate</label>
+      <input type="date" id="filterEnd" />
+    </div>
+    <div class="filter-field">
+      <label for="filterMerchant">merchant id</label>
+      <select id="filterMerchant">
+        <option value="">todos</option>
+      </select>
+    </div>
+    <button id="clearFilters" class="clear-btn" type="button">limpar filtros</button>
+    <span class="filter-count" id="filterCount"></span>
+  </div>
   <div class="rail"></div>
   <div id="feed" class="feed"></div>
   <div id="emptyState" class="empty-state">Aguardando a primeira mudanca chegar do Canal Server...</div>
@@ -319,16 +423,50 @@ const feedEl = document.getElementById('feed');
 const emptyStateEl = document.getElementById('emptyState');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
+const canalDot = document.getElementById('canalDot');
+const canalText = document.getElementById('canalText');
+const filterStartEl = document.getElementById('filterStart');
+const filterEndEl = document.getElementById('filterEnd');
+const filterMerchantEl = document.getElementById('filterMerchant');
+const clearFiltersEl = document.getElementById('clearFilters');
+const filterCountEl = document.getElementById('filterCount');
 
-const MAX_CARDS_DOM = 150;
+const MAX_CARDS_DOM = 300;
 
 // Campos preferidos para exibir como "titulo" do card, em ordem de prioridade.
 const TITLE_FIELD_CANDIDATES = ['item_title', 'title', 'name', 'short_title'];
+// Nomes de coluna possiveis para o merchant id, em ordem de prioridade.
+const MERCHANT_FIELD_CANDIDATES = ['merchant_id', 'merchantId', 'merchant'];
+
+// Estado em memoria: todos os eventos recebidos (historico + ao vivo) e
+// os merchant ids ja vistos, usados para popular a selectbox dinamicamente.
+const allEvents = [];
+const knownMerchantIds = new Set();
 
 function setStatus(state) {
   statusDot.className = 'dot ' + state;
-  const labels = { live: 'ao vivo', down: 'desconectado', connecting: 'conectando...' };
+  const labels = { live: 'painel: ao vivo', down: 'painel: desconectado', connecting: 'painel: conectando...' };
   statusText.textContent = labels[state] || state;
+}
+
+function setCanalStatus(status) {
+  const host = status.host || '?';
+  const port = status.port || '?';
+  const target = `${host}:${port}`;
+
+  if (status.state === 'connected') {
+    canalDot.className = 'dot live';
+    canalText.textContent = `canal server ${target}: ok`;
+    canalText.title = status.last_connected_at ? `conectado desde ${formatTime(status.last_connected_at)}` : '';
+  } else if (status.state === 'connecting') {
+    canalDot.className = 'dot connecting';
+    canalText.textContent = `canal server ${target}: conectando...`;
+    canalText.title = '';
+  } else {
+    canalDot.className = 'dot down';
+    canalText.textContent = `canal server ${target}: falhou`;
+    canalText.title = status.last_error || '';
+  }
 }
 
 function wordDiffMark(beforeStr, afterStr) {
@@ -360,6 +498,15 @@ function pickTitle(record) {
   if (!record) return null;
   for (const key of TITLE_FIELD_CANDIDATES) {
     if (record[key]) return record[key];
+  }
+  return null;
+}
+
+function pickMerchantId(event) {
+  const record = event.after || event.before;
+  if (!record) return null;
+  for (const key of MERCHANT_FIELD_CANDIDATES) {
+    if (record[key]) return String(record[key]);
   }
   return null;
 }
@@ -434,31 +581,97 @@ function buildCard(event) {
   return card;
 }
 
-function addEvent(event, { prepend = true } = {}) {
-  emptyStateEl.style.display = 'none';
-  const card = buildCard(event);
-  if (prepend) {
-    feedEl.prepend(card);
-  } else {
-    feedEl.appendChild(card);
+function registerMerchant(merchantId) {
+  if (!merchantId || knownMerchantIds.has(merchantId)) return;
+  knownMerchantIds.add(merchantId);
+  const opt = document.createElement('option');
+  opt.value = merchantId;
+  opt.textContent = merchantId;
+  // mantem a lista ordenada, exceto a opcao "todos" no topo
+  const options = Array.from(filterMerchantEl.options).slice(1);
+  const insertBefore = options.find(o => o.value.localeCompare(merchantId) > 0);
+  filterMerchantEl.insertBefore(opt, insertBefore || null);
+}
+
+function eventDate(event) {
+  const d = new Date(event.event_time);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function matchesFilters(event) {
+  const { start, end, merchant } = currentFilters();
+
+  if (merchant) {
+    const eventMerchant = pickMerchantId(event);
+    if (eventMerchant !== merchant) return false;
   }
-  while (feedEl.children.length > MAX_CARDS_DOM) {
-    feedEl.removeChild(feedEl.lastChild);
+
+  if (start || end) {
+    const d = eventDate(event);
+    if (!d) return false;
+    if (start && d < start) return false;
+    if (end && d > end) return false;
   }
+
+  return true;
+}
+
+function currentFilters() {
+  const startVal = filterStartEl.value;
+  const endVal = filterEndEl.value;
+  return {
+    start: startVal ? new Date(startVal + 'T00:00:00') : null,
+    end: endVal ? new Date(endVal + 'T23:59:59') : null,
+    merchant: filterMerchantEl.value || '',
+  };
+}
+
+function renderFeed() {
+  const filtered = allEvents.filter(matchesFilters);
+  // mais recente primeiro
+  filtered.sort((a, b) => new Date(b.event_time) - new Date(a.event_time));
+  const toRender = filtered.slice(0, MAX_CARDS_DOM);
+
+  feedEl.innerHTML = '';
+  for (const event of toRender) {
+    feedEl.appendChild(buildCard(event));
+  }
+
+  emptyStateEl.style.display = filtered.length === 0 ? 'block' : 'none';
+  emptyStateEl.textContent = allEvents.length === 0
+    ? 'Aguardando a primeira mudanca chegar do Canal Server...'
+    : 'Nenhum evento corresponde aos filtros selecionados.';
+
+  filterCountEl.textContent = `${filtered.length} de ${allEvents.length} evento(s)`;
+}
+
+function addEvent(event) {
+  allEvents.push(event);
+  registerMerchant(pickMerchantId(event));
+  renderFeed();
 }
 
 async function loadHistory() {
   try {
     const res = await fetch('/api/events');
     const events = await res.json();
-    if (events.length === 0) return;
-    emptyStateEl.style.display = 'none';
-    // API retorna do mais antigo para o mais novo; exibimos mais novo primeiro.
-    for (const ev of events.slice().reverse()) {
-      addEvent(ev, { prepend: false });
+    for (const ev of events) {
+      allEvents.push(ev);
+      registerMerchant(pickMerchantId(ev));
     }
+    renderFeed();
   } catch (e) {
     console.error('Falha ao carregar historico', e);
+  }
+}
+
+async function loadCanalStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const status = await res.json();
+    setCanalStatus(status);
+  } catch (e) {
+    console.error('Falha ao carregar status do canal server', e);
   }
 }
 
@@ -474,16 +687,30 @@ function connectWebSocket() {
   ws.onerror = () => ws.close();
   ws.onmessage = (msg) => {
     try {
-      const event = JSON.parse(msg.data);
-      addEvent(event, { prepend: true });
+      const data = JSON.parse(msg.data);
+      if (data.kind === 'status') {
+        setCanalStatus(data);
+      } else if (data.kind === 'event') {
+        addEvent(data);
+      }
     } catch (e) {
-      console.error('Evento invalido recebido', e);
+      console.error('Mensagem invalida recebida', e);
     }
   };
 }
 
+filterStartEl.addEventListener('change', renderFeed);
+filterEndEl.addEventListener('change', renderFeed);
+filterMerchantEl.addEventListener('change', renderFeed);
+clearFiltersEl.addEventListener('click', () => {
+  filterStartEl.value = '';
+  filterEndEl.value = '';
+  filterMerchantEl.value = '';
+  renderFeed();
+});
+
 setStatus('connecting');
-loadHistory().then(connectWebSocket);
+Promise.all([loadHistory(), loadCanalStatus()]).then(connectWebSocket);
 </script>
 
 </body>
